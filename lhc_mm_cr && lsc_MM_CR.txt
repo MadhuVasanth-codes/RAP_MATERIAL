@@ -1,0 +1,215 @@
+CLASS lhc_MM_CR DEFINITION INHERITING FROM cl_abap_behavior_handler.
+  PRIVATE SECTION.
+*   PUBLIC SECTION.
+    METHODS read FOR READ
+      IMPORTING keys FOR READ /pilog/mm_cr RESULT result.
+
+    METHODS ExecuteProcess FOR MODIFY
+      IMPORTING keys FOR ACTION /pilog/mm_cr~ExecuteProcess
+      RESULT result.
+*      REPORTED REPORTED.
+
+ENDCLASS.
+
+CLASS lhc_MM_CR IMPLEMENTATION.
+
+ METHOD read.
+
+
+ENDMETHOD.
+
+
+  METHOD ExecuteProcess.
+**----------------------------------------------------------------------------------
+  DATA(lo_assign_cl01) = NEW /pilog/mm_assign_cl01( ).
+  DATA : lt_return    TYPE TABLE OF bapiret2,
+         ls_return    TYPE bapiret2.
+  DATA : lv_status1   TYPE CHAR255.
+  DATA : lv_json type string,
+         lv_j_mat type string,
+         lv_j_char type string,
+         lv_j_c2m type string,
+         lv_j_cls type string.
+  DATA:   lv_class TYPE bapi1003_key-classnum,
+          lv_characteristic TYPE atnam,
+          lv_atinn TYPE atinn,
+          lv_material type matnr.
+
+  DATA:   LV_RESULT TYPE STRING.
+*
+  LV_JSON = keys[ 1 ]-%param-jsonpayload.
+
+SPLIT lv_json AT '&&' INTO lv_j_mat lv_j_char lv_j_cls lv_j_c2m.
+
+IF lv_j_mat IS NOT INITIAL.
+BREAK-POINT.
+     lo_assign_cl01->cr_material(
+        EXPORTING
+          lv_json   = lv_j_mat
+        IMPORTING
+          lv_material = lv_material "Material No.
+          lv_status = lv_status1 ).
+BREAK-POINT.
+      IF lv_material is NOT INITIAL.
+
+      CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+      EXPORTING
+        input  = lv_material
+      IMPORTING
+        output = lv_material.
+
+      ELSE.
+        LV_RESULT = 'Error in creating a Material'.
+      endif.
+
+IF lv_j_char IS NOT INITIAL.
+BREAK-POINT.
+    FIND REGEX '"Characteristic"\s*:\s*"([^"]+)"'
+     IN lv_j_char
+     SUBMATCHES lv_characteristic.
+
+    SELECT SINGLE atinn FROM cabn INTO lv_atinn  WHERE atnam = lv_characteristic.
+    IF sy-subrc <> 0.
+      "Calling to Create Char
+      lo_assign_cl01->cr_character(
+        EXPORTING
+          lv_json   = lv_j_char
+        IMPORTING
+          lv_status = lv_status1 ).
+
+    CONDENSE lv_status1 NO-GAPS.
+    IF lv_status1 NE '201'.
+    LV_RESULT = 'Error in creating Characteristics'.
+    ENDIF.
+
+    ELSE.
+        lv_status1 = 201.
+        CONDENSE lv_status1 NO-GAPS.
+    ENDIF.
+
+ENDIF.
+
+
+IF lv_status1 EQ '201' AND lv_j_cls IS NOT INITIAL.
+
+    FIND REGEX '"Class"\s*:\s*"([^"]+)"'
+         IN lv_j_cls
+         SUBMATCHES lv_class.
+
+    CALL FUNCTION 'BAPI_CLASS_EXISTENCECHECK'
+              EXPORTING
+                classtype = '001'
+                classnum  = lv_class
+              TABLES
+                return    = lt_return.
+
+    READ TABLE lt_return into ls_return WITH KEY type = 'E'.
+    IF sy-subrc EQ '0'.
+
+    "Calling to Create Class
+
+          lo_assign_cl01->cr_class(
+            EXPORTING
+              lv_json   = lv_j_cls
+            IMPORTING
+              lv_status = lv_status1 ).
+
+    CONDENSE lv_status1 NO-GAPS.
+    IF lv_status1 NE '201'.
+    LV_RESULT = 'Error in creating Class'.
+    ENDIF.
+    ELSE.
+        lv_status1 = 201.
+        CONDENSE lv_status1 NO-GAPS.
+    ENDIF.
+
+ENDIF.
+
+
+IF lv_status1 EQ '201' AND lv_j_c2m IS NOT INITIAL.
+
+lv_material = lv_material+22(18).
+REPLACE ALL OCCURRENCES OF 'MATNO' IN lv_j_c2m WITH lv_material.
+SHIFT lv_material LEFT DELETING LEADING '0'.
+
+"Calling Assign Class to Material
+  lo_assign_cl01->assign_cl(
+    EXPORTING
+      lv_json   = lv_j_c2m
+    IMPORTING
+      lv_status = lv_status1 ).
+
+
+
+ IF lv_status1 EQ '200'.
+    LV_RESULT = | { 'Class Successfully Assigned' },{ lv_material } |.
+ ELSE.
+    LV_RESULT = | { 'Class Assigning - Failed' }|.
+ ENDIF.
+
+
+ENDIF.
+
+ENDIF.
+
+
+
+APPEND VALUE #(
+    %msg = new_message_with_text(
+             severity = if_abap_behv_message=>severity-error
+             text     = LV_RESULT
+           )
+) TO reported-/PILOG/MM_CR.
+
+
+*  lo_assign_cl01->ch_character(
+*        EXPORTING
+*          lv_json   = lv_j_char
+*        IMPORTING
+*          lv_status = lv_status1 ).
+*
+*  CONDENSE lv_status1 NO-GAPS.
+*  IF lv_status1 NE '201'.
+*    LV_RESULT = 'CH NOT CREATED'.
+*  ELSE.
+*    LV_RESULT = 'CH CREATED'.
+*  ENDIF.
+
+
+ENDMETHOD.
+
+ENDCLASS.
+
+CLASS lsc_MM_CR DEFINITION INHERITING FROM cl_abap_behavior_saver.
+  PROTECTED SECTION.
+
+    METHODS finalize REDEFINITION.
+
+    METHODS check_before_save REDEFINITION.
+
+    METHODS save REDEFINITION.
+
+    METHODS cleanup REDEFINITION.
+
+    METHODS cleanup_finalize REDEFINITION.
+
+ENDCLASS.
+
+CLASS lsc_MM_CR IMPLEMENTATION.
+
+  METHOD finalize.
+  ENDMETHOD.
+
+  METHOD check_before_save.
+  ENDMETHOD.
+
+  METHOD save.
+  ENDMETHOD.
+
+  METHOD cleanup.
+  ENDMETHOD.
+
+  METHOD cleanup_finalize.
+  ENDMETHOD.
+
+ENDCLASS.

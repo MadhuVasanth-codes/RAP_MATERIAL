@@ -1,0 +1,7 @@
+@EndUserText.label: 'Response from the class assign'
+define root abstract entity /PILOG/Z_RES
+{
+       status : abap.char(255);
+    
+}
+

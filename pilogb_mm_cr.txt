@@ -1,0 +1,640 @@
+class /PILOG/MM_ASSIGN_CL01 definition
+  public
+  final
+  create public .
+
+public section.
+
+TYPES:
+  BEGIN OF ty_d,
+    Product TYPE matnr,
+  END OF ty_d,
+
+  BEGIN OF ty_response,
+    d TYPE ty_d,
+  END OF ty_response.
+
+DATA: ls_response TYPE ty_response.
+
+*  types:
+*    - create Character Start
+*    BEGIN OF ty_d,
+*    Product TYPE matnr,
+*  END OF ty_d .
+*  types:
+*    BEGIN OF ty_response,
+*    d TYPE ty_d,
+*  END OF ty_response .
+  types:
+    BEGIN OF ty_cl_asgn_request, "Types to Assign Class
+        header          TYPE bapi1003_key,
+        allocvaluesnum  TYPE STANDARD TABLE OF bapi1003_alloc_values_num WITH EMPTY KEY,
+        allocvalueschar TYPE STANDARD TABLE OF bapi1003_alloc_values_char WITH EMPTY KEY,
+        allocvaluescurr TYPE STANDARD TABLE OF bapi1003_alloc_values_curr WITH EMPTY KEY,
+      END OF ty_cl_asgn_request .
+*  types:
+*    BEGIN OF ty_charact_create_request, "Types to Create Characteristics
+*        charactdetail      TYPE BAPICHARACTDETAIL,
+*        charactdescr       TYPE STANDARD  TABLE OF BAPICHARACTDESCR WITH EMPTY KEY,
+*        charactvalueschar  TYPE STANDARD  TABLE OF bapicharactvalueschar WITH EMPTY KEY,
+*        charactvaluesdescr TYPE STANDARD TABLE OF bapicharactvaluesdescr WITH EMPTY KEY,
+*      END OF ty_charact_create_request .
+*  types:
+*    BEGIN OF ty_class_create_request, "Types to Create Class
+*        classnumnew          TYPE bapi_class_key-classnum,
+*        classtypenew         TYPE bapi_class_key-classtype,
+*        classbasicdata       TYPE bapi1003_basic,
+*        classdescriptions    TYPE STANDARD TABLE OF bapi1003_catch
+*                              WITH EMPTY KEY,
+*        classcharacteristics TYPE STANDARD TABLE OF bapi1003_charact
+*                              WITH EMPTY KEY,
+*      END OF ty_class_create_request .
+*  types:
+*    BEGIN OF ty_charact_change_request, "Types for Change Characteristics
+*        charactname           TYPE bapicharactkey-charactname,
+*        charactdetailnew      TYPE STANDARD TABLE OF bapicharactdetail
+*                              WITH EMPTY KEY,
+*        charactdescrnew       TYPE STANDARD TABLE OF bapicharactdescr
+*                              WITH EMPTY KEY,
+*        charactvaluescharnew  TYPE STANDARD TABLE OF bapicharactvalueschar
+*                              WITH EMPTY KEY,
+*        charactvaluesdescrnew TYPE STANDARD TABLE OF bapicharactvaluesdescr
+*                              WITH EMPTY KEY,
+*      END OF ty_charact_change_request .
+*  types:
+*    BEGIN OF ty_class_change_request, "Types for Change Class
+*        classnum             TYPE BAPI_CLASS_KEY-CLASSNUM,
+*        classtype            TYPE BAPI_CLASS_KEY-CLASSTYPE,
+*        classbasicdata       TYPE BAPI1003_BASIC,
+*        classbasicdatanew    TYPE BAPI1003_BASIC_NEW,
+*        classdescriptions    TYPE STANDARD TABLE OF BAPI1003_CATCH
+*                                WITH EMPTY KEY,
+*        classdescriptionsnew TYPE STANDARD TABLE OF BAPI1003_CATCH_NEW
+*                                WITH EMPTY KEY,
+*      END OF ty_class_change_request .
+
+*  data LS_RESPONSE type TY_RESPONSE .
+  data LO_HTTP_CLIENT type ref to IF_HTTP_CLIENT .
+  data LV_RESPONSE type STRING .
+  data LV_STATUS_API type I .
+  data LV_REASON type STRING .
+  data LV_TOKEN type STRING .
+  data LV_COOKIE type STRING .
+  data LV_DUMMY type STRING .
+  data:
+*      - create Character End
+    LT_charactdescr TYPE TABLE OF BAPICHARACTDESCR .
+    "Declaring Variables
+  data LS_ASGN_CL_REQUEST type TY_CL_ASGN_REQUEST .
+*  data LS_CHAR_CR_REQUEST type TY_CHARACT_CREATE_REQUEST .
+*  data LS_CR_CL_REQUEST type TY_CLASS_CREATE_REQUEST .
+*  data LS_CH_CHAR_REQUEST type TY_CHARACT_CHANGE_REQUEST .
+*  data LS_CH_CL_REQUEST type TY_CLASS_CHANGE_REQUEST .
+  data LV_STATUS type CHAR30 .
+  data:
+    lt_return TYPE STANDARD TABLE OF bapiret2 .
+*    DATA:
+*      lt_allocvaluesnum  TYPE STANDARD TABLE OF bapi1003_alloc_values_num .
+*    DATA:
+*      lt_allocvalueschar TYPE STANDARD TABLE OF bapi1003_alloc_values_char .
+*    DATA:
+*      lt_allocvaluescurr TYPE STANDARD TABLE OF bapi1003_alloc_values_curr .
+  data LS_RETURN type BAPIRET2 .
+  data BAPICHARACTDETAIL type BAPICHARACTDETAIL .
+  data:
+    BAPICHARACTDESCR TYPE TABLE OF BAPICHARACTDESCR .
+
+  methods ASSIGN_CL
+    importing
+      !LV_JSON type STRING
+    exporting
+      value(LV_STATUS) type CHAR255 .
+  methods CR_CHARACTER
+    importing
+      !LV_JSON type STRING
+    exporting
+      value(LV_STATUS) type CHAR255 .
+  methods CR_CLASS
+    importing
+      !LV_JSON type STRING
+    exporting
+      value(LV_STATUS) type CHAR255 .
+  methods CH_CHARACTER
+    importing
+      !LV_JSON type STRING
+    exporting
+      !LV_STATUS type CHAR255 .
+  methods CH_CLASS
+    importing
+      !LV_JSON type STRING
+    exporting
+      !LV_STATUS type CHAR255 .
+  methods CR_MATERIAL
+    importing
+      !LV_JSON type STRING
+    exporting
+      !LV_MATERIAL type MATNR
+      !LV_STATUS type CHAR255 .
+  PROTECTED SECTION.
+  PRIVATE SECTION.
+ENDCLASS.
+
+
+
+CLASS /PILOG/MM_ASSIGN_CL01 IMPLEMENTATION.
+
+
+  METHOD assign_cl.
+
+    "Deserializing JSON to Internal variable
+    /ui2/cl_json=>deserialize(
+    EXPORTING
+      json = lv_json
+    CHANGING
+      data = ls_asgn_cl_request ).
+
+    IF ls_asgn_cl_request IS NOT INITIAL.
+
+      CALL FUNCTION 'BAPI_OBJCL_CREATE'
+        EXPORTING
+          objectkeynew      = ls_asgn_cl_request-header-object
+          objecttablenew    = ls_asgn_cl_request-header-objecttable
+          classnumnew       = ls_asgn_cl_request-header-classnum
+          classtypenew      = ls_asgn_cl_request-header-classtype
+          status            = ls_asgn_cl_request-header-status
+          standardclass     = ls_asgn_cl_request-header-stdclass
+          changenumber      = ls_asgn_cl_request-header-changenumber
+          keydate           = ls_asgn_cl_request-header-keydate
+          no_default_values = ls_asgn_cl_request-header-flag
+        TABLES
+*         allocvaluesnum    = ls_request-allocvaluesnum
+          allocvalueschar   = ls_asgn_cl_request-allocvalueschar
+*         allocvaluescurr   = ls_request-allocvaluescurr
+          return            = lt_return.
+
+      READ TABLE lt_return INTO ls_return WITH KEY  type = 'S' id = 'CL' number = '735'.
+      IF  sy-subrc = '0'  .
+        lv_status = '200'.
+      ELSE.
+        lv_status = ''.
+      ENDIF.
+    ENDIF.
+
+
+
+
+
+  ENDMETHOD.
+
+
+  METHOD cr_character.
+
+
+*    --------------------------------------------------------------------*
+*     Create HTTP Client
+*    --------------------------------------------------------------------*
+    cl_http_client=>create_by_url(
+      EXPORTING
+*        url    = 'http://pipl-saps421.pilog.in:8000/sap/opu/odata/sap/API_CLFN_CHARACTERISTIC_SRV/A_ClfnCharacteristicForKeyDate'
+        url    = 'http://PIPL-SAPT23.pilogcloud.com:8000/sap/opu/odata/sap/API_CLFN_CHARACTERISTIC_SRV/A_ClfnCharacteristicForKeyDate'
+*                  /sap/opu/odata4/pilog/servb_mm_cr/srvd_a2x/pilog/serv_mm_cr/0001/xPILOGxMM_CR('1')/SAP__self.ExecuteProcess
+      IMPORTING
+        client = lo_http_client ).
+
+*    --------------------------------------------------------------------*
+*     Accept Cookies
+*    --------------------------------------------------------------------*
+    lo_http_client->propertytype_accept_cookie = if_http_client=>co_enabled.
+
+*    --------------------------------------------------------------------*
+*     Authentication
+*    --------------------------------------------------------------------*
+    lo_http_client->authenticate(
+      username = 'SATHYA'
+      password = 'OMSsathyaoms9' ).
+
+*    --------------------------------------------------------------------*
+*     GET : Fetch CSRF Token
+*    --------------------------------------------------------------------*
+    lo_http_client->request->set_method( 'GET' ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'X-CSRF-Token'
+        value = 'Fetch' ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'Accept'
+        value = 'application/json' ).
+
+    lo_http_client->send( ).
+    lo_http_client->receive( ).
+
+
+
+*    --------------------------------------------------------------------*
+*     Read Token & Cookie
+*    --------------------------------------------------------------------*
+    lv_token = lo_http_client->response->get_header_field( 'X-CSRF-Token' ).
+
+    lv_cookie = lo_http_client->response->get_header_field( 'Set-Cookie' ).
+
+    SPLIT lv_cookie AT ';'
+      INTO lv_cookie lv_dummy.
+
+*    --------------------------------------------------------------------*
+*     Reset Request
+*    --------------------------------------------------------------------*
+    lo_http_client->refresh_request( ).
+
+*    --------------------------------------------------------------------*
+*     POST Request
+*    --------------------------------------------------------------------*
+    lo_http_client->request->set_method( 'POST' ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'X-CSRF-Token'
+        value = lv_token ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'Cookie'
+        value = lv_cookie ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'Accept'
+        value = 'application/json' ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'Content-Type'
+        value = 'application/json' ).
+
+    lo_http_client->request->set_cdata( lv_json ).
+
+*    --------------------------------------------------------------------*
+*     POST
+*    --------------------------------------------------------------------*
+    lo_http_client->send( ).
+    lo_http_client->receive( ).
+
+*    --------------------------------------------------------------------*
+*     Response
+*    --------------------------------------------------------------------*
+    lv_response = lo_http_client->response->get_cdata( ).
+
+    lo_http_client->response->get_status(
+      IMPORTING
+        code   = lv_status_api
+        reason = lv_reason ).
+
+   IF LV_STATUS_API EQ 201.
+     LV_STATUS = 201.
+   ELSE.
+     lv_status = lv_status_api.
+   ENDIF.
+
+
+  ENDMETHOD.
+
+
+  METHOD cr_class.
+
+
+*    --------------------------------------------------------------------*
+*     Create HTTP Client
+*    --------------------------------------------------------------------*
+    cl_http_client=>create_by_url(
+      EXPORTING
+*        url    = 'http://pipl-saps421.pilog.in:8000/sap/opu/odata/sap/API_CLFN_CLASS_SRV/A_ClfnClassCharcForKeyDate'
+        url    = 'http://PIPL-SAPT23.pilogcloud.com:8000/sap/opu/odata/sap/API_CLFN_CLASS_SRV/A_ClfnClassForKeyDate'
+*        url    = 'http://pipl-saps421.pilog.in:8000/sap/opu/odata/sap/API_CLFN_CLASS_SRV/A_ClfnClassForKeyDate'
+      IMPORTING
+        client = lo_http_client ).
+
+*    --------------------------------------------------------------------*
+*     Accept Cookies
+*    --------------------------------------------------------------------*
+    lo_http_client->propertytype_accept_cookie = if_http_client=>co_enabled.
+
+*    --------------------------------------------------------------------*
+*     Authentication
+*    --------------------------------------------------------------------*
+    lo_http_client->authenticate(
+      username = 'SATHYA'
+      password = 'OMSsathyaoms9' ).
+
+*    --------------------------------------------------------------------*
+*     GET : Fetch CSRF Token
+*    --------------------------------------------------------------------*
+    lo_http_client->request->set_method( 'GET' ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'X-CSRF-Token'
+        value = 'Fetch' ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'Accept'
+        value = 'application/json' ).
+
+    lo_http_client->send( ).
+    lo_http_client->receive( ).
+
+
+
+*    --------------------------------------------------------------------*
+*     Read Token & Cookie
+*    --------------------------------------------------------------------*
+    lv_token = lo_http_client->response->get_header_field( 'X-CSRF-Token' ).
+
+    lv_cookie = lo_http_client->response->get_header_field( 'Set-Cookie' ).
+
+    SPLIT lv_cookie AT ';'
+      INTO lv_cookie lv_dummy.
+
+*    --------------------------------------------------------------------*
+*     Reset Request
+*    --------------------------------------------------------------------*
+    lo_http_client->refresh_request( ).
+
+*    --------------------------------------------------------------------*
+*     POST Request
+*    --------------------------------------------------------------------*
+    lo_http_client->request->set_method( 'POST' ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'X-CSRF-Token'
+        value = lv_token ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'Cookie'
+        value = lv_cookie ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'Accept'
+        value = 'application/json' ).
+
+    lo_http_client->request->set_header_field(
+        name  = 'Content-Type'
+        value = 'application/json' ).
+
+    lo_http_client->request->set_cdata( lv_json ).
+
+*    --------------------------------------------------------------------*
+*     POST
+*    --------------------------------------------------------------------*
+    lo_http_client->send( ).
+    lo_http_client->receive( ).
+
+*    --------------------------------------------------------------------*
+*     Response
+*    --------------------------------------------------------------------*
+    lv_response = lo_http_client->response->get_cdata( ).
+
+    lo_http_client->response->get_status(
+      IMPORTING
+        code   = lv_status_api
+        reason = lv_reason ).
+
+    IF lv_status_api EQ 201.
+      lv_status = 201.
+    ELSE.
+      lv_status = lv_status_api.
+    ENDIF.
+
+
+
+
+  ENDMETHOD.
+
+
+  METHOD ch_character.
+
+*    "Deserializing JSON to Internal variable
+*    /ui2/cl_json=>deserialize(
+*    EXPORTING
+*      json = lv_json
+*    CHANGING
+*      data = ls_ch_char_request ).
+*
+*    IF ls_ch_char_request IS NOT INITIAL.
+*
+            DATA: CHARACTDETAIL TYPE BAPICHARACTDETAIL,
+                  IT_CHARACTDESCR  TYPE TABLE OF BAPICHARACTDESCR,
+                  IS_CHARACTDESCR TYPE BAPICHARACTDESCR,
+                  BAPIRET2  TYPE TABLE OF BAPIRET2.
+
+           CHARACTDETAIL-charact_name = 'PI10002002'.
+           CHARACTDETAIL-data_type = 'CHAR'.
+           CHARACTDETAIL-length = '30'.
+           CHARACTDETAIL-status = '1'.
+
+           IS_CHARACTDESCR-language_int = 'EN'.
+           IS_CHARACTDESCR-language_iso = 'EN'.
+           IS_CHARACTDESCR-description = 'WIDTH_S1'.
+           APPEND IS_CHARACTDESCR TO IT_CHARACTDESCR.
+
+
+                      CALL FUNCTION 'BAPI_CHARACT_CREATE'
+                        EXPORTING
+                          charactdetail             = CHARACTDETAIL
+*                         CHANGENUMBER              =
+                         KEYDATE                    = SY-DATUM
+*                         TESTRUN                   = ABAP_FALSE
+                        tables
+                          charactdescr              = IT_CHARACTDESCR
+*                         CHARACTVALUESNUM          =
+*                         CHARACTVALUESCHAR         =
+*                         CHARACTVALUESCURR         =
+*                         CHARACTVALUESDESCR        =
+*                         CHARACTREFERENCES         =
+*                         CHARACTRESTRICTIONS       =
+                          return                    = BAPIRET2
+                                .
+
+                      IF SY-SUBRC EQ 0.
+                 LV_STATUS = 201.
+                        IF SY-SUBRC EQ 0.
+
+                        ENDIF.
+
+
+                      ENDIF.
+
+*      CALL FUNCTION 'BAPI_CHARACT_CHANGE'
+*        EXPORTING
+*          charactname           = ls_ch_char_request-charactname
+*          keydate               = sy-datum
+*        TABLES
+*          charactdetailnew      = ls_ch_char_request-charactdetailnew
+*          charactdescrnew       = ls_ch_char_request-charactdescrnew
+*          charactvaluescharnew  = ls_ch_char_request-charactvaluescharnew
+*          charactvaluesdescrnew = ls_ch_char_request-charactvaluesdescrnew
+*          return                = lt_return.
+*
+*    ENDIF.
+
+
+
+
+
+  ENDMETHOD.
+
+
+  METHOD ch_class.
+
+*    "Deserializing JSON to Internal variable
+*    /ui2/cl_json=>deserialize(
+*    EXPORTING
+*      json = lv_json
+*    CHANGING
+*      data = ls_ch_cl_request ).
+*
+*    IF ls_ch_cl_request IS NOT INITIAL.
+*
+*    CALL FUNCTION 'BAPI_CLASS_CHANGE'
+*  EXPORTING
+*    classnum             = ls_ch_cl_request-classnum
+*    classtype            = ls_ch_cl_request-classtype
+*    classbasicdata       = ls_ch_cl_request-classbasicdata
+*    classbasicdatanew    = ls_ch_cl_request-classbasicdatanew
+*  TABLES
+*    return               = lt_return
+*    classdescriptions    = ls_ch_cl_request-classdescriptions
+*    classdescriptionsnew = ls_ch_cl_request-classdescriptionsnew.
+*
+*    ENDIF.
+
+  ENDMETHOD.
+
+
+  method CR_MATERIAL.
+
+
+*--------------------------------------------------------------------*
+* Create HTTP Client
+*--------------------------------------------------------------------*
+cl_http_client=>create_by_url(
+  EXPORTING
+    url    = 'http://PIPL-SAPT23.pilogcloud.com:8000/sap/opu/odata/sap/API_PRODUCT_SRV/A_Product'
+*    url    = 'http://pipl-saps421.pilog.in:8000/sap/opu/odata/sap/API_PRODUCT_SRV/A_Product'
+  IMPORTING
+    client = lo_http_client ).
+
+*--------------------------------------------------------------------*
+* Accept Cookies
+*--------------------------------------------------------------------*
+lo_http_client->propertytype_accept_cookie = if_http_client=>co_enabled.
+
+*--------------------------------------------------------------------*
+* Authentication
+*--------------------------------------------------------------------*
+lo_http_client->authenticate(
+  username = 'MADHU'
+  password = 'Welcome@2026' ).
+
+*--------------------------------------------------------------------*
+* GET : Fetch CSRF Token
+*--------------------------------------------------------------------*
+lo_http_client->request->set_method( 'GET' ).
+
+lo_http_client->request->set_header_field(
+    name  = 'X-CSRF-Token'
+    value = 'Fetch' ).
+
+lo_http_client->request->set_header_field(
+    name  = 'Accept'
+    value = 'application/json' ).
+
+lo_http_client->send( ).
+lo_http_client->receive( ).
+
+**COMMENTING THE CODE - START
+
+*--------------------------------------------------------------------*
+* Read Token & Cookie
+*--------------------------------------------------------------------*
+lv_token = lo_http_client->response->get_header_field( 'X-CSRF-Token' ).
+
+lv_cookie = lo_http_client->response->get_header_field( 'Set-Cookie' ).
+
+SPLIT lv_cookie AT ';'
+  INTO lv_cookie lv_dummy.
+
+*--------------------------------------------------------------------*
+* Reset Request
+*--------------------------------------------------------------------*
+lo_http_client->refresh_request( ).
+
+*--------------------------------------------------------------------*
+* POST Request
+*--------------------------------------------------------------------*
+lo_http_client->request->set_method( 'POST' ).
+
+lo_http_client->request->set_header_field(
+    name  = 'X-CSRF-Token'
+    value = lv_token ).
+
+lo_http_client->request->set_header_field(
+    name  = 'Cookie'
+    value = lv_cookie ).
+
+lo_http_client->request->set_header_field(
+    name  = 'Accept'
+    value = 'application/json' ).
+
+lo_http_client->request->set_header_field(
+    name  = 'Content-Type'
+    value = 'application/json' ).
+
+lo_http_client->request->set_cdata( lv_json ).
+
+*--------------------------------------------------------------------*
+* POST
+*--------------------------------------------------------------------*
+lo_http_client->send( ).
+lo_http_client->receive( ).
+
+
+
+*------------------------------------------NEW CODE START---------------------------------------
+
+
+
+
+lv_response = lo_http_client->response->get_cdata( ).
+
+lo_http_client->response->get_status(
+  IMPORTING
+    code   = lv_status_api
+    reason = lv_reason
+).
+
+IF LV_STATUS_API EQ 201.
+     LV_STATUS = 201.
+ELSE.
+     lv_status = lv_status_api.
+ENDIF.
+
+IF lv_status_api = 200 OR lv_status_api = 201.
+  /ui2/cl_json=>deserialize(
+    EXPORTING
+      json = lv_response
+    CHANGING
+      data = ls_response
+  ).
+IF ls_response-d IS NOT INITIAL.
+  lv_material = ls_response-d. " Material Assign
+ENDIF.
+ENDIF.
+
+
+
+
+*------------------------------------------NEW CODE END------------------------------------------
+
+*--------------------------------------------------------------------*
+* Response
+*--------------------------------------------------------------------*
+
+
+
+  endmethod.
+ENDCLASS.

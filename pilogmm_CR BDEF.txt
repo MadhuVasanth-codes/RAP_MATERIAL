@@ -1,0 +1,9 @@
+unmanaged implementation in class /pilog/b_mm_cr unique;
+
+define behavior for /PILOG/MM_CR
+{
+    action ExecuteProcess
+        parameter /PILOG/JSON_REQ
+        result [1] /PILOG/Z_RES;
+//        result [1] $self;
+}

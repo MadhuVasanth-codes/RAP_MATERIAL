@@ -1,0 +1,9 @@
+@AccessControl.authorizationCheck: #NOT_REQUIRED
+@EndUserText.label: 'Material creation with classification'
+@Metadata.ignorePropagatedAnnotations: true
+define root view entity /PILOG/MM_CR as select from /PILOG/MM_RAP
+{
+    key s_id
+//        status
+}
+

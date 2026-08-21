@@ -1,0 +1,4 @@
+@EndUserText.label: 'Service exposes Material Data'
+define service /PILOG/Serv_MM_CR {
+  expose /PILOG/MM_CR;
+}
